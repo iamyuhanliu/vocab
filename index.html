@@ -201,6 +201,46 @@ h1 {
 }
 .toast.show { opacity: 1; }
 
+/* 查词 */
+.lookup { display: flex; gap: 8px; }
+.lookup .search { flex: 1; min-width: 0; }
+.btn-primary {
+  border: 0; border-radius: 12px; padding: 10px 16px; font-weight: 600; font-size: 15px;
+  background: var(--accent); color: var(--accent-ink); white-space: nowrap;
+}
+.lookup-card { min-height: 0; gap: 12px; position: relative; }
+.lookup-card .word { font-size: clamp(28px, 7vw, 38px); }
+.phon { color: var(--muted); font-size: 15px; margin-top: 4px; }
+.close-x {
+  position: absolute; top: 10px; right: 10px; width: 32px; height: 32px; border-radius: 50%;
+  border: 0; background: transparent; color: var(--muted); font-size: 20px; line-height: 1;
+}
+.lookup-card .front { padding-right: 28px; }
+.zh-edit { display: flex; flex-direction: column; gap: 4px; }
+.zh-edit span { font-size: 13px; color: var(--muted); }
+.zh-edit input {
+  border: 1px solid var(--line); background: var(--paper); border-radius: 10px; padding: 8px 10px;
+  font-size: 18px; font-weight: 600; width: 100%;
+}
+.defs { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.defs li { font-size: 15px; color: var(--muted); }
+.defs .tag { margin-right: 6px; }
+.lk-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.lk-ok { color: var(--ok); font-weight: 600; font-size: 15px; }
+.lk-msg { color: var(--muted); font-size: 15px; margin: 0; }
+.row-end { display: flex; gap: 6px; align-items: center; }
+.icon-btn {
+  width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); background: transparent;
+  color: var(--muted); font-size: 16px; line-height: 1; display: grid; place-items: center;
+}
+.link-btn { border: 0; background: transparent; color: var(--accent); padding: 0; font-size: 13px; text-decoration: underline; }
+.sync-panel { min-height: 0; gap: 10px; font-size: 15px; }
+.sync-panel h2 { margin: 0; font-size: 18px; font-family: var(--font-display); }
+.sync-panel p, .sync-panel ol { margin: 0; }
+.sync-panel ol { padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.sync-panel a { color: var(--accent); }
+.row-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
@@ -214,9 +254,15 @@ h1 {
       <div class="count" id="count">已记住 <b>0</b> / 128</div>
     </div>
     <div class="bar" aria-hidden="true"><i id="bar"></i></div>
+    <form class="lookup" id="lookup-form" role="search">
+      <input class="search" id="lookup" type="search" lang="en" placeholder="查一个不会的英文单词" aria-label="查单词" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button class="btn-primary" type="submit">查词</button>
+    </form>
+    <div id="lookup-result" hidden></div>
     <div class="seg books" role="group" aria-label="选择单词本">
       <button id="book-ceping" aria-pressed="true">测评词汇本</button>
       <button id="book-retail" aria-pressed="false">Retail 面试</button>
+      <button id="book-mine" aria-pressed="false">我的生词</button>
     </div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tab-cards" aria-selected="true">背单词</button>
@@ -246,7 +292,25 @@ h1 {
     <div class="rows" id="rows"></div>
   </section>
 
-  <div class="status" id="status">进度只保存在这台设备上</div>
+  <section class="card sync-panel" id="sync-panel" hidden>
+    <h2>把生词本同步到 GitHub</h2>
+    <p>设置好以后，加的生词会自动存进仓库里的 my_words.json，换电脑、换手机打开也在。不设置也能用，生词只存在这个浏览器里。</p>
+    <ol>
+      <li>打开 <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub 新建密钥页面</a>（Fine-grained token），名字随便起，过期时间选一年</li>
+      <li>Repository access 选 Only select repositories，再选 vocab</li>
+      <li>Permissions 里找到 Contents，选 Read and write</li>
+      <li>点 Generate token，复制生成的密钥，粘到下面，点「保存并同步」</li>
+    </ol>
+    <input class="search" id="gh-token" type="password" placeholder="github_pat_…" aria-label="GitHub 密钥" autocomplete="off">
+    <div class="row-btns">
+      <button class="chip" id="gh-save" aria-pressed="false">保存并同步</button>
+      <button class="chip" id="gh-clear" aria-pressed="false">清除密钥</button>
+      <button class="chip" id="sync-close" aria-pressed="false">关闭</button>
+    </div>
+    <p class="note">密钥只存在这个浏览器里，不会写进网页或仓库。它只能改 vocab 这一个仓库的文件。</p>
+  </section>
+
+  <div class="status"><span id="status">进度只保存在这台设备上</span> · <button class="link-btn" id="sync-btn">生词本同步设置</button></div>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -467,7 +531,132 @@ const RETAIL = [
   ["thoughtful", "adj.", "体贴的", "", "", "形容人"]
 ].map(([en,pos,zh,note,ex,type]) => ({ id: "retail:" + en, en, pos, zh, note, ex, type, book: "retail" }));
 WORDS.push(...RETAIL);
-const BOOK_NAMES = { ceping: "测评词汇本", retail: "Retail 面试" };
+const BOOK_NAMES = { ceping: "测评词汇本", retail: "Retail 面试", mine: "我的生词" };
+const BOOKS = ["ceping", "retail", "mine"];
+
+/* ---------- 我的生词本（本地 localStorage，可选同步到 GitHub 仓库的 my_words.json） ---------- */
+const MINE_KEY = "vocab-mine-v1", TOKEN_KEY = "vocab-gh-token", AUTOADD_KEY = "vocab-autoadd";
+const GH = { owner: "iamyuhanliu", repo: "vocab", path: "my_words.json", branch: "main" };
+const GH_API = "https://api.github.com/repos/" + GH.owner + "/" + GH.repo;
+const mine = { words: {}, deleted: {} };   // words: key -> {en,pos,zh,def,ex,phon,audio,addedAt,updatedAt}；deleted: key -> 删除时间
+let mineCache = null, commitMsg = "";
+const keyOf = s => String(s).trim().toLowerCase().replace(/\s+/g, " ");
+function mergeInto(target, src) {
+  const list = Array.isArray(src.words) ? src.words : Object.values(src.words || {});
+  list.forEach(it => {
+    if (!it || !it.en) return;
+    const k = keyOf(it.en), cur = target.words[k];
+    if (!cur || (it.updatedAt || 0) > (cur.updatedAt || 0)) target.words[k] = it;
+  });
+  Object.entries(src.deleted || {}).forEach(([k, t]) => { if (!(target.deleted[k] >= t)) target.deleted[k] = t; });
+  Object.entries(target.deleted).forEach(([k, t]) => {
+    if (target.words[k] && (target.words[k].updatedAt || 0) <= t) delete target.words[k];
+    else if (target.words[k]) delete target.deleted[k];
+  });
+}
+function loadMine() { try { const raw = localStorage.getItem(MINE_KEY); if (raw) mergeInto(mine, JSON.parse(raw)); } catch (e) {} }
+function saveMineLocal() { try { localStorage.setItem(MINE_KEY, JSON.stringify(mine)); } catch (e) {} }
+function mineWords() {
+  if (!mineCache) mineCache = Object.values(mine.words).sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0)).map(it => ({
+    id: "mine:" + keyOf(it.en), en: it.en, pos: it.pos || "", zh: it.zh || "", note: it.def || "", ex: it.ex || "",
+    phon: it.phon || "", type: "生词", book: "mine"
+  }));
+  return mineCache;
+}
+const allWords = () => WORDS.concat(mineWords());
+function mineChanged() {
+  mineCache = null; saveMineLocal(); queueSync();
+  if (state.book === "mine") { rebuildQueue(true); render(); }
+}
+function addMine(item) {
+  const k = keyOf(item.en), now = Date.now(), old = mine.words[k];
+  mine.words[k] = { en: item.en, pos: item.pos || "", zh: item.zh || "", def: item.def || "", ex: item.ex || "",
+    phon: item.phon || "", audio: item.audio || "", addedAt: old ? old.addedAt : now, updatedAt: now };
+  delete mine.deleted[k];
+  commitMsg = (old ? "生词本：修改 " : "生词本：加入 ") + item.en;
+  mineChanged();
+}
+function removeMine(k) {
+  if (!mine.words[k]) return;
+  commitMsg = "生词本：移出 " + mine.words[k].en;
+  delete mine.words[k]; mine.deleted[k] = Date.now();
+  state.known.delete("mine:" + k); saveLocal();
+  mineChanged();
+}
+
+/* GitHub 同步 */
+function ghToken() { try { return localStorage.getItem(TOKEN_KEY) || ""; } catch (e) { return ""; } }
+function ghHeaders(tok) { const h = { Accept: "application/vnd.github+json" }; if (tok) h.Authorization = "Bearer " + tok; return h; }
+function b64encode(str) { let bin = ""; new TextEncoder().encode(str).forEach(b => { bin += String.fromCharCode(b); }); return btoa(bin); }
+function b64decode(b64) { const bin = atob(b64.replace(/\s/g, "")); return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0))); }
+const fileText = m => JSON.stringify({ words: Object.values(m.words).sort((a, b) => (a.addedAt || 0) - (b.addedAt || 0)), deleted: m.deleted }, null, 1) + "\n";
+async function ghGet() {
+  const r = await fetch(GH_API + "/contents/" + GH.path + "?ref=" + GH.branch + "&t=" + Date.now(), { headers: ghHeaders(ghToken()), cache: "no-store" });
+  if (r.status === 404) return { sha: null, text: "", data: { words: [], deleted: {} } };
+  if (!r.ok) throw new Error("get " + r.status);
+  const j = await r.json();
+  const text = b64decode(j.content || "");
+  return { sha: j.sha, text, data: text.trim() ? JSON.parse(text) : { words: [], deleted: {} } };
+}
+function absorb(data) {
+  const before = JSON.stringify(mine);
+  mergeInto(mine, data);
+  if (JSON.stringify(mine) === before) return false;
+  mineCache = null; saveMineLocal();
+  if (state.book === "mine") { rebuildQueue(true); render(); }
+  return true;
+}
+let syncTimer = null, syncChain = Promise.resolve(), syncDirty = false;
+const mineCount = () => Object.keys(mine.words).length;
+function queueSync() {
+  syncDirty = true;
+  if (!ghToken()) { setStatus("生词本存在这个浏览器里（还没开同步）"); return; }
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => { syncChain = syncChain.then(pushSync); }, 1200);
+}
+async function pushSync() {
+  const tok = ghToken();
+  if (!syncDirty || !tok) return;
+  syncDirty = false;
+  setStatus("生词本同步中…");
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const { sha, text, data } = await ghGet();
+      absorb(data);
+      const body = fileText(mine);
+      if (body === text) { setStatus("生词本已同步到 GitHub（共 " + mineCount() + " 个）"); return; }
+      const r = await fetch(GH_API + "/contents/" + GH.path, {
+        method: "PUT",
+        headers: Object.assign(ghHeaders(tok), { "Content-Type": "application/json" }),
+        body: JSON.stringify(Object.assign({ message: commitMsg || "生词本：更新", content: b64encode(body), branch: GH.branch }, sha ? { sha } : {}))
+      });
+      if (r.status === 409 || r.status === 422) continue;   // 别的设备刚改过，重新拉一次再写
+      if (r.status === 401 || r.status === 403 || r.status === 404) {
+        syncDirty = true;
+        setStatus("同步失败：GitHub 密钥过期或没有写权限，点「生词本同步设置」重新粘一个");
+        return;
+      }
+      if (!r.ok) throw new Error("put " + r.status);
+      commitMsg = "";
+      setStatus("生词本已同步到 GitHub（共 " + mineCount() + " 个）");
+      return;
+    } catch (e) { break; }
+  }
+  syncDirty = true;
+  setStatus("这次没同步上，生词先存在这个浏览器里，下次加词会再试");
+}
+async function pullMine() {
+  try {
+    const { text, data } = await ghGet();
+    absorb(data);
+    if (ghToken()) {
+      if (fileText(mine) !== text) queueSync();
+      else setStatus("生词本已同步到 GitHub（共 " + mineCount() + " 个）");
+    }
+  } catch (e) {
+    if (ghToken()) setStatus("暂时连不上 GitHub，生词先存在这个浏览器里");
+  }
+}
 const RETAIL_CATS = ["产品与成分","气味","颜色外观","手感质地","店里常用说法","面试流程","形容人"];
 
 const GROUP_1111 = ["性格测评短语","选词填空","反义词题","类比题"];
@@ -478,13 +667,14 @@ const SCOPES = [
   { id: "gsky", book: "ceping", label: "Sky 测评（11-13）", test: w => GROUP_SKY.includes(w.type) },
   ...GROUP_1111.concat(GROUP_SKY).map(t => ({ id: "t:" + t, book: "ceping", label: "　" + t, test: w => w.type === t })),
   { id: "r:all", book: "retail", label: "全部（" + RETAIL.length + "）", test: () => true },
-  ...RETAIL_CATS.map(t => ({ id: "r:" + t, book: "retail", label: t, test: w => w.type === t }))
+  ...RETAIL_CATS.map(t => ({ id: "r:" + t, book: "retail", label: t, test: w => w.type === t })),
+  { id: "m:all", book: "mine", label: "全部生词（新加的在前）", test: () => true }
 ];
 function firstScope(book) { return SCOPES.find(s => s.book === book).id; }
 
 const $ = id => document.getElementById(id);
 let savedBook = "ceping";
-try { const b = localStorage.getItem("vocab-book"); if (b === "retail" || b === "ceping") savedBook = b; } catch (e) {}
+try { const b = localStorage.getItem("vocab-book"); if (BOOKS.includes(b)) savedBook = b; } catch (e) {}
 const state = {
   book: savedBook,
   view: "cards",
@@ -615,7 +805,7 @@ function toast(msg) {
 
 /* ---------- 牌组 ---------- */
 function scopeTest() { return (SCOPES.find(s => s.id === state.scope) || SCOPES[0]).test; }
-function inScope() { const t = scopeTest(); return WORDS.filter(w => w.book === state.book && t(w)); }
+function inScope() { const t = scopeTest(); return allWords().filter(w => w.book === state.book && t(w)); }
 function rebuildQueue(keepCurrent) {
   const current = state.queue[state.pos];
   let list = inScope();
@@ -626,7 +816,7 @@ function rebuildQueue(keepCurrent) {
   }
   state.queue = list;
   state.pos = 0;
-  if (keepCurrent && current) { const i = list.indexOf(current); if (i >= 0) state.pos = i; }
+  if (keepCurrent && current) { const i = list.findIndex(w => w.id === current.id); if (i >= 0) state.pos = i; }
   state.revealed = false;
 }
 
@@ -640,6 +830,7 @@ function renderHeader() {
   $("book-title").textContent = BOOK_NAMES[state.book];
   $("book-ceping").setAttribute("aria-pressed", state.book === "ceping");
   $("book-retail").setAttribute("aria-pressed", state.book === "retail");
+  $("book-mine").setAttribute("aria-pressed", state.book === "mine");
   const scoped = inScope();
   const k = scoped.filter(w => state.known.has(w.id)).length;
   $("count").innerHTML = "已记住 <b>" + k + "</b> / " + scoped.length;
@@ -668,6 +859,10 @@ function renderCard() {
   const w = state.queue[state.pos];
   if (!w) {
     const scoped = inScope();
+    if (state.book === "mine" && !scoped.length) {
+      el.innerHTML = '<div class="card"><div class="done"><h2>生词本还是空的</h2><p>在上面的查词框里查一个不会的词，查到就会加进来。</p></div></div>';
+      return;
+    }
     el.innerHTML = '<div class="card"><div class="done">' +
       '<h2>这一组背完了</h2>' +
       '<p>' + (state.onlyNew ? "范围里 " + scoped.length + " 个词都已经标成记住了。" : "这个范围里没有词。") + '</p>' +
@@ -696,7 +891,7 @@ function renderCard() {
   el.innerHTML =
     '<div class="meta-line"><span>第 ' + (state.pos + 1) + ' / ' + state.queue.length + ' 张</span><span>' + (known ? "已记住" : "") + '</span></div>' +
     '<div class="card" id="card">' +
-      ((listening && !state.revealed) ? "" : '<div class="tags"><span class="tag">' + esc(w.type) + '</span>' + (w.pos ? '<span class="tag pos">' + esc(w.pos) + '</span>' : "") + '</div>') +
+      ((listening && !state.revealed) ? "" : '<div class="tags"><span class="tag">' + esc(w.type) + '</span>' + (w.pos ? '<span class="tag pos">' + esc(w.pos) + '</span>' : "") + (w.phon ? '<span class="tag" lang="en">' + esc(w.phon) + '</span>' : "") + '</div>') +
       '<div class="front">' + front + speakFront + '</div>' +
       '<div class="answer" id="answer"' + (state.revealed ? "" : " hidden") + '>' + answerTop + note + ex + '</div>' +
       (state.revealed || listening ? "" : '<div class="reveal-hint">先在心里想一下意思，再点「看答案」</div>') +
@@ -726,9 +921,17 @@ function renderList() {
       '<button class="speak small" data-say="' + i + '" aria-label="播放 ' + esc(w.en) + '">' + ICON_SPEAK + '</button>' +
       '<div><div class="en" lang="en">' + esc(w.en) + (w.pos ? '<span class="pos">' + esc(w.pos) + '</span>' : "") + '</div>' +
       '<div class="zh' + (state.hideZh ? " hidden-zh" : "") + '" data-zh>' + esc(w.zh) + '</div></div>' +
-      '<button class="tick" data-tick="' + i + '" aria-pressed="' + k + '" aria-label="' + (k ? "取消记住" : "标记记住了") + '">' + ICON_TICK + '</button>' +
+      '<div class="row-end">' +
+        (w.book === "mine" ? '<button class="icon-btn" data-del="' + i + '" aria-label="把 ' + esc(w.en) + ' 移出生词本" title="移出生词本">×</button>' : "") +
+        '<button class="tick" data-tick="' + i + '" aria-pressed="' + k + '" aria-label="' + (k ? "取消记住" : "标记记住了") + '">' + ICON_TICK + '</button>' +
+      '</div>' +
     '</div>';
   }).join("");
+  $("rows").querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
+    const w = list[+b.dataset.del];
+    removeMine(keyOf(w.en)); toast("已把 " + w.en + " 移出生词本");
+    if (lk && keyOf(lk.en) === keyOf(w.en)) renderLookup();
+  });
   $("rows").querySelectorAll("[data-say]").forEach(b => b.onclick = () => speak(list[+b.dataset.say].en, b));
   $("rows").querySelectorAll("[data-tick]").forEach(b => b.onclick = () => {
     const w = list[+b.dataset.tick];
@@ -801,6 +1004,148 @@ function switchBook(b) {
 fillScopes();
 $("book-ceping").onclick = () => switchBook("ceping");
 $("book-retail").onclick = () => switchBook("retail");
+$("book-mine").onclick = () => switchBook("mine");
+
+/* ---------- 查词 ---------- */
+const POS_ABBR = { noun: "n.", verb: "v.", adjective: "adj.", adverb: "adv.", pronoun: "pron.", preposition: "prep.",
+  conjunction: "conj.", interjection: "int.", exclamation: "int.", determiner: "det.", article: "art.", numeral: "num.", phrase: "phr." };
+let lk = null, lkToken = 0, autoAdd = true;
+try { autoAdd = localStorage.getItem(AUTOADD_KEY) !== "0"; } catch (e) {}
+async function fetchJson(url, ms) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms || 8000);
+  try { const r = await fetch(url, { signal: c.signal }); return r.ok ? await r.json() : null; }
+  catch (e) { return null; } finally { clearTimeout(t); }
+}
+async function lookupDict(q) {
+  const j = await fetchJson("https://api.dictionaryapi.dev/api/v2/entries/en/" + encodeURIComponent(q));
+  if (!Array.isArray(j) || !j.length) return null;
+  const phons = j.flatMap(e => e.phonetics || []);
+  const phon = (j.find(e => e.phonetic) || {}).phonetic || (phons.find(p => p.text) || {}).text || "";
+  const audios = phons.map(p => p.audio).filter(Boolean);
+  const byPos = [];
+  j.flatMap(e => e.meanings || []).forEach(m => {
+    let g = byPos.find(x => x.pos === m.partOfSpeech);
+    if (!g) byPos.push(g = { pos: m.partOfSpeech, defs: [] });
+    g.defs.push(...(m.definitions || []));
+  });
+  const defs = byPos.slice(0, 3).map(g => ({ pos: POS_ABBR[g.pos] || g.pos || "", text: (g.defs[0] || {}).definition || "" })).filter(d => d.text);
+  const exDef = byPos.flatMap(g => g.defs).find(d => d.example);
+  return { en: j[0].word || q, phon, audios, defs, ex: exDef ? exDef.example : "", pos: [...new Set(defs.map(d => d.pos).filter(Boolean))].join("/") };
+}
+async function lookupZh(q) {
+  const g = await fetchJson("https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&dt=bd&dj=1&q=" + encodeURIComponent(q));
+  if (g) {
+    const main = (g.sentences || []).map(s => s.trans || "").join("").trim();
+    const more = (g.dict || []).map(d => {
+      const terms = (d.entry || []).filter(e => e.score === undefined || e.score >= 0.005).map(e => e.word).filter(w => w !== main).slice(0, 4);
+      return terms.length ? (POS_ABBR[d.pos] || d.pos || "") + " " + terms.join("，") : "";
+    }).filter(Boolean).join("；");
+    if (main) return main + (more ? "；" + more : "");
+  }
+  const m = await fetchJson("https://api.mymemory.translated.net/get?q=" + encodeURIComponent(q) + "&langpair=en|zh-CN");
+  const t = m && m.responseData && m.responseData.translatedText;
+  return t && !/[A-Z]{4,}/.test(t) ? t : "";
+}
+function findInBooks(k) { return WORDS.find(w => keyOf(speechText(w.en)) === k || keyOf(w.en) === k); }
+async function doLookup(raw) {
+  const q = raw.trim().replace(/\s+/g, " ");
+  if (!q) return;
+  const token = ++lkToken;
+  if (/[㐀-鿿]/.test(q)) { lk = { msg: "这里查英文单词。想找中文，切到「词表」用上面的搜索框。" }; renderLookup(); return; }
+  const k = keyOf(q);
+  if (mine.words[k]) {
+    const it = mine.words[k];
+    lk = { en: it.en, phon: it.phon, audios: it.audio ? [it.audio] : [], defs: it.def ? [{ pos: "", text: it.def }] : [], ex: it.ex, zh: it.zh, pos: it.pos, note: "这个词已经在你的生词本里" };
+    renderLookup(); return;
+  }
+  lk = { msg: "正在查 " + q + " …" }; renderLookup();
+  const [d, zh] = await Promise.all([lookupDict(q), lookupZh(q)]);
+  if (token !== lkToken) return;
+  const zhOk = zh && keyOf(zh) !== k;
+  if (!d && !zhOk) { lk = { msg: "没查到「" + q + "」，检查一下拼写？" }; renderLookup(); return; }
+  const inBook = findInBooks(k);
+  lk = {
+    en: d ? (keyOf(d.en) === k ? q : d.en) : q, phon: d ? d.phon : "", audios: d ? d.audios : [], defs: d ? d.defs : [], ex: d ? d.ex : "",
+    pos: d ? d.pos : "", zh: zhOk ? zh : "",
+    note: inBook ? "「" + BOOK_NAMES[inBook.book] + "」里已有这个词：" + inBook.zh : (d ? "" : "英文词典里没有这一条，只有机器翻译")
+  };
+  if (autoAdd && !inBook) { addMine(lkItem()); lk.justAdded = true; }
+  renderLookup();
+}
+function lkItem() {
+  return { en: lk.en, pos: lk.pos, zh: lk.zh, def: lk.defs.map(x => (x.pos ? x.pos + " " : "") + x.text).join(" / "), ex: lk.ex, phon: lk.phon, audio: pickAudio(lk.audios) };
+}
+function pickAudio(list) {
+  if (!list || !list.length) return "";
+  const tag = state.accent === "uk" ? "-uk" : "-us";
+  return list.find(u => u.includes(tag + ".")) || list[0];
+}
+function playLookup(btn) {
+  const url = pickAudio(lk.audios);
+  if (!url || (state.accent === "uk" && !url.includes("-uk.") && lk.audios.length)) { speak(lk.en, btn); return; }
+  try {
+    try { speechSynthesis.cancel(); } catch (e) {}
+    const a = new Audio(url);
+    markSpeaking(btn, true);
+    a.onended = a.onerror = () => markSpeaking(btn, false);
+    a.play().catch(() => { markSpeaking(btn, false); speak(lk.en, btn); });
+  } catch (e) { speak(lk.en, btn); }
+}
+function renderLookup() {
+  const box = $("lookup-result");
+  if (!lk) { box.hidden = true; box.innerHTML = ""; return; }
+  box.hidden = false;
+  const close = '<button class="close-x" id="lk-close" aria-label="关闭查词结果">×</button>';
+  if (lk.msg) { box.innerHTML = '<div class="card lookup-card">' + close + '<p class="lk-msg">' + esc(lk.msg) + '</p></div>'; $("lk-close").onclick = closeLookup; return; }
+  const k = keyOf(lk.en), saved = !!mine.words[k];
+  const defs = lk.defs.length ? '<ul class="defs" lang="en">' + lk.defs.map(x => '<li>' + (x.pos ? '<span class="tag pos">' + esc(x.pos) + '</span>' : "") + esc(x.text) + '</li>').join("") + '</ul>' : "";
+  const ex = lk.ex ? '<div class="example"><button class="speak small" id="lk-say-ex" aria-label="播放例句">' + ICON_SPEAK + '</button><p lang="en">' + esc(lk.ex) + '</p></div>' : "";
+  box.innerHTML =
+    '<div class="card lookup-card">' + close +
+      '<div class="front"><div><p class="word" lang="en">' + esc(lk.en) + '</p>' +
+        ((lk.phon || lk.pos) ? '<div class="phon" lang="en">' + esc([lk.pos, lk.phon].filter(Boolean).join("  ")) + '</div>' : "") + '</div>' +
+        '<button class="speak" id="lk-say" aria-label="播放发音">' + ICON_SPEAK + '</button></div>' +
+      '<label class="zh-edit"><span>中文意思（机器翻译，不准可以直接改）</span><input id="lk-zh" value="' + esc(lk.zh) + '" placeholder="自己填一个中文意思"></label>' +
+      defs + ex +
+      (lk.note ? '<div class="note">' + esc(lk.note) + '</div>' : "") +
+      '<div class="lk-actions">' +
+        (saved
+          ? '<span class="lk-ok">✓ ' + (lk.justAdded ? "已自动加入我的生词" : "在我的生词里") + '</span><button class="chip" id="lk-remove" aria-pressed="false">移出</button><button class="chip" id="lk-open" aria-pressed="false">去背生词</button>'
+          : '<button class="btn-primary" id="lk-add">加入我的生词</button>') +
+        '<button class="chip" id="lk-auto" aria-pressed="' + autoAdd + '">查到自动加入</button>' +
+      '</div>' +
+    '</div>';
+  $("lk-close").onclick = closeLookup;
+  $("lk-say").onclick = () => { state.interacted = true; playLookup($("lk-say")); };
+  const sx = $("lk-say-ex"); if (sx) sx.onclick = () => speak(lk.ex, sx);
+  $("lk-zh").onchange = e => { lk.zh = e.target.value.trim(); if (mine.words[k]) { addMine(lkItem()); toast("中文意思已更新"); } };
+  const add = $("lk-add"); if (add) add.onclick = () => { lk.zh = $("lk-zh").value.trim(); addMine(lkItem()); lk.justAdded = false; renderLookup(); toast("已加入我的生词"); };
+  const rm = $("lk-remove"); if (rm) rm.onclick = () => { removeMine(k); lk.justAdded = false; renderLookup(); toast("已移出生词本"); };
+  const op = $("lk-open"); if (op) op.onclick = () => { closeLookup(); state.view = "cards"; if (state.book !== "mine") switchBook("mine"); else { rebuildQueue(); render(); } };
+  $("lk-auto").onclick = () => { autoAdd = !autoAdd; try { localStorage.setItem(AUTOADD_KEY, autoAdd ? "1" : "0"); } catch (e) {} $("lk-auto").setAttribute("aria-pressed", autoAdd); };
+}
+function closeLookup() { lk = null; lkToken++; renderLookup(); }
+$("lookup-form").onsubmit = e => { e.preventDefault(); state.interacted = true; doLookup($("lookup").value); $("lookup").blur(); };
+
+/* ---------- 同步设置 ---------- */
+$("sync-btn").onclick = () => { const p = $("sync-panel"); p.hidden = !p.hidden; $("gh-token").value = ""; $("gh-token").placeholder = ghToken() ? "已保存一个密钥（想换就粘新的）" : "github_pat_…"; if (!p.hidden) p.scrollIntoView({ behavior: "smooth", block: "start" }); };
+$("sync-close").onclick = () => { $("sync-panel").hidden = true; };
+$("gh-clear").onclick = () => { try { localStorage.removeItem(TOKEN_KEY); } catch (e) {} $("gh-token").placeholder = "github_pat_…"; setStatus("已清除密钥，生词本只存在这个浏览器里"); toast("已清除密钥"); };
+$("gh-save").onclick = async () => {
+  const tok = $("gh-token").value.trim();
+  if (!tok) { toast("先把密钥粘进框里"); return; }
+  setStatus("正在检查密钥…");
+  try {
+    const r = await fetch(GH_API, { headers: ghHeaders(tok), cache: "no-store" });
+    const j = r.ok ? await r.json() : null;
+    if (!j || !j.permissions || !j.permissions.push) { setStatus("这个密钥不能写 vocab 仓库，检查一下第 2、3 步"); toast("密钥没有写权限"); return; }
+  } catch (e) { setStatus("连不上 GitHub，稍后再试"); return; }
+  try { localStorage.setItem(TOKEN_KEY, tok); } catch (e) { toast("这个浏览器存不了密钥"); return; }
+  $("gh-token").value = ""; $("sync-panel").hidden = true;
+  toast("密钥已保存，开始同步");
+  syncDirty = true; commitMsg = commitMsg || "生词本：首次同步";
+  await pullMine(); queueSync();
+};
 $("scope").onchange = e => { state.scope = e.target.value; rebuildQueue(); render(); };
 $("only-new").onclick = () => { state.onlyNew = !state.onlyNew; rebuildQueue(); render(); };
 $("acc-uk").onclick = () => { state.accent = "uk"; state.interacted = true; renderHeader(); const w = state.queue[state.pos]; if (state.view === "cards" && w) speak(w.en, $("say")); };
@@ -853,9 +1198,12 @@ document.addEventListener("keydown", e => {
 });
 
 loadLocal();
+loadMine();
+if (!ghToken()) setStatus("进度和生词本都存在这个浏览器里");
 rebuildQueue();
 render();
 initCloud();
+pullMine();
 </script>
 </body>
 </html>
